@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 import app.mcp.tools  # noqa: F401 — register all MCP tools on FastMCP instance
 from app.config import settings
@@ -53,6 +56,38 @@ app.include_router(chat.router)
 app.mount("/mcp", mcp_app)
 
 
+@app.middleware("http")
+async def _normalize_mcp_trailing_slash(request, call_next):
+    # Prevent FastAPI's SPA GET /{full_path:path} from turning POST /mcp into 405
+    if request.scope.get("path") == "/mcp":
+        request.scope["path"] = "/mcp/"
+        if "raw_path" in request.scope:
+            request.scope["raw_path"] = b"/mcp/"
+    return await call_next(request)
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "twiggy-genie"}
+
+
+# Serve built React frontend (frontend/dist) after all /api, /health, and /mcp routes
+_FRONTEND_CANDIDATES = (
+    Path("/app/frontend/dist"),
+    Path(__file__).resolve().parents[2] / "frontend" / "dist",
+)
+_FRONTEND_DIR = next((p for p in _FRONTEND_CANDIDATES if (p / "index.html").is_file()), None)
+
+if _FRONTEND_DIR is not None:
+    _assets_dir = _FRONTEND_DIR / "assets"
+    if _assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="frontend-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        if full_path.startswith(("api/", "mcp")):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (_FRONTEND_DIR / full_path).resolve()
+        if full_path and str(candidate).startswith(str(_FRONTEND_DIR.resolve())) and candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(_FRONTEND_DIR / "index.html"))
