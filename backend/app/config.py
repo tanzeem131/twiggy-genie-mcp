@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     input_token_cost_per_1m: float = 0.15
     output_token_cost_per_1m: float = 0.60
 
+    # DeepEval judge (optional overrides; falls back to LLM_* settings above)
+    deepeval_judge_provider: str = ""
+    deepeval_judge_model: str = ""
+    deepeval_judge_api_key: str = ""
+    deepeval_judge_base_url: str = ""
+    deepeval_use_native_gemini: bool = False
+    deepeval_input_cost_per_1m: float = 0.0
+    deepeval_output_cost_per_1m: float = 0.0
+
     # MCP & order guardrails
     mcp_base_url: str = "http://127.0.0.1:8000/mcp"
     confirmation_ttl_seconds: int = 300

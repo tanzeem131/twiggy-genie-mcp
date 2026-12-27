@@ -235,9 +235,14 @@ export default function App() {
             })
           );
         } else if (eventName === "token") {
-          const chunk = String(data.text || "");
+          const chunk = String(data.text ?? "");
+          const replace = data.replace === true;
           setMessages((prev) =>
-            prev.map((m) => (m.id === assistantId ? { ...m, content: chunk } : m))
+            prev.map((m) =>
+              m.id === assistantId
+                ? { ...m, content: replace ? chunk : m.content + chunk }
+                : m
+            )
           );
         } else if (eventName === "done") {
           setMessages((prev) =>

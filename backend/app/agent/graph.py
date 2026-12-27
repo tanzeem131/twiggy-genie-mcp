@@ -9,49 +9,24 @@ from typing import Any, AsyncIterator
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
 from app.agent.callbacks import RunMetrics
+from app.agent.llm_factory import build_chat_llm
 from app.agent.mcp_client import call_mcp_tool, list_mcp_tools
 from app.agent.prompts import GENIE_SYSTEM_PROMPT
 from app.agent.scope_gate import REFUSAL_MESSAGE, check_scope
-from app.config import settings
 from app.models.user import User
 
 
 def _build_llm():
-    provider = settings.llm_provider.strip().lower()
-    if provider == "gemini":
-        from langchain_google_genai import ChatGoogleGenerativeAI
-
-        return ChatGoogleGenerativeAI(
-            model=settings.llm_model,
-            google_api_key=settings.llm_api_key,
-            temperature=0.1,
-        )
-    # Groq, OpenRouter, and OpenAI all speak the OpenAI-compatible Chat Completions API
-    from langchain_openai import ChatOpenAI
-
-    base_url = settings.llm_base_url or (
-        "https://api.groq.com/openai/v1"
-        if provider == "groq"
-        else "https://openrouter.ai/api/v1"
-        if provider == "openrouter"
-        else None
-    )
-    return ChatOpenAI(
-        model=settings.llm_model,
-        api_key=settings.llm_api_key,
-        base_url=base_url,
-        temperature=0.1,
-    )
+    return build_chat_llm(temperature=0.1, streaming=True)
 
 
 def _to_openai_tool_schema(td: dict[str, Any]) -> dict[str, Any]:
-    """Convert an MCP tool definition into a standard typed tool schema (no kwargs wrapper)."""
+    """Convert an MCP tool definition into a standard strict OpenAI tool schema."""
     raw_schema = dict(td.get("input_schema") or {})
     raw_schema.setdefault("type", "object")
     raw_schema.setdefault("properties", {})
-    # Strip JSON Schema draft keys that Gemini's function-calling schema parser ignores/rejects
     raw_schema.pop("$schema", None)
-    raw_schema.pop("additionalProperties", None)
+    raw_schema.setdefault("additionalProperties", False)
     return {
         "type": "function",
         "function": {
@@ -101,7 +76,7 @@ async def run_genie_turn(
     metrics.output_tokens += scope.output_tokens
     if not scope.in_scope:
         metrics.latency_ms = int((time.perf_counter() - t_start) * 1000)
-        yield {"event": "token", "data": {"text": REFUSAL_MESSAGE}}
+        yield {"event": "token", "data": {"text": REFUSAL_MESSAGE, "replace": True}}
         yield {
             "event": "done",
             "data": {
@@ -141,16 +116,34 @@ async def run_genie_turn(
 
     final_text = ""
     for _ in range(max_steps):
-        ai_msg = await llm.ainvoke(messages)
-        metrics.add_usage(getattr(ai_msg, "usage_metadata", None))
-        messages.append(ai_msg)
+        full_msg = None
+        step_text_parts: list[str] = []
 
-        if not getattr(ai_msg, "tool_calls", None):
-            final_text = _extract_text_content(ai_msg.content)
-            yield {"event": "token", "data": {"text": final_text}}
+        async for chunk in llm.astream(messages):
+            full_msg = chunk if full_msg is None else (full_msg + chunk)
+            delta = _extract_text_content(getattr(chunk, "content", None))
+            if delta:
+                step_text_parts.append(delta)
+                yield {"event": "token", "data": {"text": delta}}
+
+        if full_msg is None:
+            continue
+
+        metrics.add_usage(getattr(full_msg, "usage_metadata", None))
+        messages.append(full_msg)
+
+        tool_calls = getattr(full_msg, "tool_calls", None) or []
+        if not tool_calls:
+            final_text = "".join(step_text_parts) or _extract_text_content(full_msg.content)
+            if not step_text_parts and final_text:
+                yield {"event": "token", "data": {"text": final_text, "replace": True}}
             break
 
-        for tc in ai_msg.tool_calls:
+        # If the model streamed brief filler text before invoking a tool, clear it cleanly
+        if step_text_parts:
+            yield {"event": "token", "data": {"text": "", "replace": True}}
+
+        for tc in tool_calls:
             t_name = tc["name"]
             t_args = dict(tc.get("args") or {})
             t_id = tc.get("id") or t_name
@@ -172,7 +165,7 @@ async def run_genie_turn(
             )
     else:
         final_text = "I hit the maximum tool-call limit for this turn. Please try rephrasing your request."
-        yield {"event": "token", "data": {"text": final_text}}
+        yield {"event": "token", "data": {"text": final_text, "replace": True}}
 
     metrics.latency_ms = int((time.perf_counter() - t_start) * 1000)
     yield {

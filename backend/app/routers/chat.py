@@ -92,4 +92,7 @@ async def chat_stream(
                 await db.commit()
             yield {"event": evt["event"], "data": json.dumps(evt["data"], ensure_ascii=False)}
 
-    return EventSourceResponse(event_gen())
+    return EventSourceResponse(
+        event_gen(),
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

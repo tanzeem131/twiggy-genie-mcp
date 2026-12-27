@@ -14,6 +14,7 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from app.agent.llm_factory import build_chat_llm
 from app.config import settings
 
 logger = logging.getLogger("twiggy.scope_gate")
@@ -65,33 +66,8 @@ class ScopeResult:
 
 
 def _build_router_llm():
-    provider = settings.llm_provider.strip().lower()
     model = (settings.router_llm_model or settings.llm_model).strip()
-    if provider == "gemini":
-        from langchain_google_genai import ChatGoogleGenerativeAI
-
-        return ChatGoogleGenerativeAI(
-            model=model,
-            google_api_key=settings.llm_api_key,
-            temperature=0.0,
-            max_output_tokens=24,
-        )
-    from langchain_openai import ChatOpenAI
-
-    base_url = settings.llm_base_url or (
-        "https://api.groq.com/openai/v1"
-        if provider == "groq"
-        else "https://openrouter.ai/api/v1"
-        if provider == "openrouter"
-        else None
-    )
-    return ChatOpenAI(
-        model=model,
-        api_key=settings.llm_api_key,
-        base_url=base_url,
-        temperature=0.0,
-        max_tokens=24,
-    )
+    return build_chat_llm(model=model, temperature=0.0, max_tokens=24, streaming=False)
 
 
 def _extract_text(content: Any) -> str:

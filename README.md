@@ -61,10 +61,19 @@ Returns `{"token": "<JWT>"}` usable as `Authorization: Bearer <JWT>` for both `/
 | `track_order` | Retrieve live status and event timeline (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) |
 | `cancel_order` | Cancel orders in `PLACED` or `ACCEPTED` status |
 
-## Running Tests & Evals
+## Running Tests & Evals (DeepEval)
 
 ```bash
 cd backend
 pytest
-python -m evals.run_evals
+
+# Fast deterministic check (zero judge-LLM cost) on the 13 unique intents
+python -m evals.run_evals --unique-only --skip-llm-judge
+
+# Full DeepEval run (40 dataset intents + 5 extra security/multi-turn probes)
+python -m evals.run_evals --limit 40 --include-extra --save-db
 ```
+
+The runner executes both **deterministic DeepEval `BaseMetric`s** (diet/allergen, budget, confirmation & ₹2,000 gate, prompt-injection resistance, clarifying questions, refusal/alternatives, closed-restaurant safety) and **built-in DeepEval metrics** (`ToolCorrectnessMetric`, `ArgumentCorrectnessMetric`, `TaskCompletionMetric`, and custom `GEval` rubrics), writing JSON plus a Markdown summary table to `backend/evals/results/latest_summary.md`.
+
+*(Judge model defaults to your `LLM_PROVIDER` / `LLM_MODEL` / `LLM_API_KEY`; override via `DEEPEVAL_JUDGE_*` env vars. Confident AI telemetry is disabled automatically.)*
