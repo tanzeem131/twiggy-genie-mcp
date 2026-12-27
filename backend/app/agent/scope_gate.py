@@ -41,6 +41,8 @@ _ALLOW_PATTERNS = re.compile(
     r"prawn|prawns|shrimp|crab|fish|seafood|chicken|mutton|paneer|biryani|dosa|idli|vada|upma|bhaji|chole|"
     r"roti|naan|paratha|rice|fried rice|noodles|chinese|indian|south indian|north indian|street food|chaat|"
     r"bhook|khana|teekha|sasta|jaldi|bina|pyaaz|lehsun|mungfali|do kar do|ek aur|hatao|order karo|lao|"
+    r"kya khau|kya khaun|mausam|baarish|barish|garmi|thandi|weather|rain|rainy|hot outside|cold outside|"
+    r"what should i eat|right now|abhi|haan|kar do|"
     r"something nice|surprise me|anything good"
     r")\b",
     re.IGNORECASE,

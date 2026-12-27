@@ -4,10 +4,14 @@ import {
   LogOut,
   MapPin,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   Send,
   Settings2,
   ShieldCheck,
   Sparkles,
+  Volume2,
+  VolumeX,
   Wallet,
 } from "lucide-react";
 import {
@@ -42,10 +46,45 @@ import type {
 
 const QUICK_PROMPTS = [
   "Order something spicy under ₹300 that arrives in 30 mins",
+  "Kuch teekha veg ₹300 ke andar, 30 min mein",
+  "Suggest something for the weather & time right now",
   "Order my usual",
-  "Show me top open restaurants near me",
-  "Check my cart and preview order",
 ];
+
+// Minimal browser Web Speech API typing (zero external packages)
+interface SpeechRecResultEvent {
+  results: ArrayLike<{ 0: { transcript: string }; isFinal?: boolean }>;
+}
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: SpeechRecResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+type SpeechRecCtor = new () => BrowserSpeechRecognition;
+
+function getSpeechRecCtor(): SpeechRecCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecCtor;
+    webkitSpeechRecognition?: SpeechRecCtor;
+  };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+}
+
+function stripMarkdownForSpeech(text: string): string {
+  return text
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/^#+\s*/gm, "")
+    .replace(/[•|*_~]/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
 
 const STATUS_CHAT_COPY: Record<string, string> = {
   PLACED: "Order received by the restaurant.",
@@ -74,9 +113,63 @@ export default function App() {
   const [activeOrder, setActiveOrder] = useState<OrderDetail | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [cartBusy, setCartBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speakReplies, setSpeakReplies] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const orderStreamAbort = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const voiceSupported = getSpeechRecCtor() !== null;
+  const ttsSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
+  const speakText = useCallback(
+    (rawText: string) => {
+      if (!speakReplies || !ttsSupported || !rawText.trim()) return;
+      stopSpeaking();
+      const cleaned = stripMarkdownForSpeech(rawText);
+      if (!cleaned) return;
+      const utter = new SpeechSynthesisUtterance(cleaned.slice(0, 600));
+      utter.lang = "en-IN";
+      const voices = window.speechSynthesis.getVoices();
+      const inVoice = voices.find((v) => v.lang.toLowerCase().startsWith("en-in"));
+      if (inVoice) utter.voice = inVoice;
+      window.speechSynthesis.speak(utter);
+    },
+    [speakReplies, ttsSupported, stopSpeaking]
+  );
+
+  const toggleVoiceInput = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const Ctor = getSpeechRecCtor();
+    if (!Ctor) return;
+    stopSpeaking();
+    const rec = new Ctor();
+    rec.lang = "en-IN"; // picks up Indian English + Hinglish dish terms cleanly
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e) => {
+      let transcript = "";
+      for (let i = 0; i < e.results.length; i++) {
+        transcript += e.results[i][0].transcript;
+      }
+      setInput(transcript.trim());
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
+  };
 
   const refreshCart = useCallback(async () => {
     try {
@@ -174,6 +267,8 @@ export default function App() {
 
   const handleLogout = () => {
     orderStreamAbort.current?.abort();
+    recognitionRef.current?.stop();
+    stopSpeaking();
     setStoredToken(null);
     setUser(null);
     setMessages([]);
@@ -266,12 +361,13 @@ export default function App() {
             )
           );
         } else if (eventName === "done") {
+          const finalContent = String(data.content || "");
           setMessages((prev) =>
             prev.map((m) =>
               m.id === assistantId
                 ? {
                     ...m,
-                    content: String(data.content || m.content),
+                    content: finalContent || m.content,
                     latencyMs: data.latency_ms as number | undefined,
                     costUsd: data.cost_usd as number | undefined,
                     preview: latestPreview ?? m.preview,
@@ -280,6 +376,7 @@ export default function App() {
                 : m
             )
           );
+          if (finalContent) speakText(finalContent);
         }
       });
 
@@ -507,6 +604,26 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {ttsSupported && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSpeakReplies((prev) => {
+                    if (prev) stopSpeaking();
+                    return !prev;
+                  });
+                }}
+                title={speakReplies ? "Mute voice replies" : "Read replies aloud"}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                  speakReplies
+                    ? "border-brand-300 bg-brand-50 text-brand-600"
+                    : "border-gray-200 bg-white text-ink-muted hover:border-brand-200 hover:text-brand-600"
+                }`}
+              >
+                {speakReplies ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{speakReplies ? "Voice On" : "Voice Off"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowProfile(true)}
@@ -616,9 +733,28 @@ export default function App() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               disabled={sending}
-              placeholder="e.g. Spicy veg dinner under ₹300 in 30 mins..."
+              placeholder={
+                listening
+                  ? "Listening (English / Hinglish)..."
+                  : "e.g. Spicy veg dinner under ₹300, or use mic..."
+              }
               className="flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-light"
             />
+            {voiceSupported && (
+              <button
+                type="button"
+                disabled={sending}
+                onClick={toggleVoiceInput}
+                title={listening ? "Stop listening" : "Voice order (en-IN / Hinglish)"}
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
+                  listening
+                    ? "animate-pulse bg-red-500 text-white"
+                    : "bg-white text-ink-muted ring-1 ring-gray-200 hover:text-brand-600 hover:ring-brand-200"
+                } disabled:opacity-40`}
+              >
+                {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </button>
+            )}
             <button
               type="submit"
               disabled={sending || !input.trim()}

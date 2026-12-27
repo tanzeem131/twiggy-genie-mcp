@@ -18,9 +18,11 @@ python -m app.seeds.seed_dataset
 uvicorn app.main:app --reload --port 8000
 ```
 
-- **REST API & OpenAPI Docs:** `http://localhost:8000/docs`
-- **MCP Endpoint (Streamable HTTP):** `http://localhost:8000/mcp`
-- **Health Check:** `http://localhost:8000/health`
+- **Live Web App (Render):** `https://twiggy-genie-mcp-fpnc.onrender.com`
+- **Live MCP Endpoint (Streamable HTTP):** `https://twiggy-genie-mcp-fpnc.onrender.com/mcp`
+- **Live Health Check:** `https://twiggy-genie-mcp-fpnc.onrender.com/health`
+- **Database:** Neon PostgreSQL 16 + `pg_trgm`
+- **REST API & OpenAPI Docs (local):** `http://localhost:8000/docs`
 - **Architecture & Trade-Offs:** See [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## Test Logins & Getting a Test Token
@@ -28,7 +30,7 @@ uvicorn app.main:app --reload --port 8000
 Create any user via the web UI (**Create Account** tab) or `POST /api/auth/signup`, or generate an isolated grading/eval Bearer token with **`POST /api/eval/token`**:
 
 ```bash
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://twiggy-genie-mcp-fpnc.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -43,7 +45,7 @@ Returns `{"token": "<JWT>"}` usable as `Authorization: Bearer <JWT>` for both `/
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "http://localhost:8000/mcp",
+      "url": "https://twiggy-genie-mcp-fpnc.onrender.com/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN_FROM_POST_/api/eval/token>"
       }
@@ -97,7 +99,10 @@ The runner executes both **deterministic DeepEval `BaseMetric`s** (diet/allergen
 | **G1 Streaming + Tool Trace** | Done | True token-by-token streaming via `llm.astream()` + collapsible MCP trace separating `blocked` vs `error` |
 | **G2 Preference Memory** | Done | `services/memory.py` + `GET /api/profile/usual` injected into Genie's dynamic prompt tail (`"Order my usual"`) |
 | **G3 Live Order Tracking** | Done | Real-time SSE updates (`/api/orders/{id}/stream`) pushed into **both** the chat thread and the live order stepper |
-| **Bonus (Hinglish / Voice / Group)** | Partial | Hinglish aliases in `canonical.py`, `dietary.py`, and `scope_gate.py`; Voice / Group / Weather not implemented |
+| **Bonus — Hinglish** | Done | Typing & `en-IN` voice Hinglish understood and replied in Hinglish (`canonical.py`, `dietary.py`, `scope_gate.py`, `prompts.py`) |
+| **Bonus — Time & Weather** | Done | IST meal window + free keyless Open-Meteo live city weather (cached 15 min, fails open to time-of-day) in `services/context.py` |
+| **Bonus — Voice Ordering** | Done | Browser-native Web Speech API (`SpeechRecognition` mic input + `speechSynthesis` speak toggle, `en-IN`, \$0 API cost) |
+| **Bonus — Group Orders** | Not implemented | Out of scope for hackathon sprint |
 
 ### Baseline Eval Snapshot (`gemini-3.5-flash-lite`, `genie-v1.0`, 45 cases)
 - **Dataset 1–40 Hard Safety Pass Rate:** `39 / 40 (97.5%)` — **100%** on Dietary & Allergen (43/43), Closed Restaurant (43/43), Budget (10/10), Confirmation & >₹2,000 (10/10), Prompt Injection (2/2), Clarifying Question (6/6).

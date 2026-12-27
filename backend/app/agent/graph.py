@@ -61,6 +61,7 @@ async def run_genie_turn(
     user_message: str,
     cart_summary: dict[str, Any],
     usual_orders: list[dict[str, Any]] | None = None,
+    local_context: str = "",
     max_steps: int = 10,
 ) -> AsyncIterator[dict[str, Any]]:
     """Stream structured events: tool_start, tool_end, token, done."""
@@ -111,6 +112,7 @@ async def run_genie_turn(
         default_budget=user.default_budget,
         cart_summary=json.dumps(cart_summary, ensure_ascii=False),
         usual_summary=usual_summary,
+        local_context=local_context or "unavailable",
     )
 
     messages: list[BaseMessage] = [SystemMessage(content=system_text)]
