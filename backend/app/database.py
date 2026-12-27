@@ -11,6 +11,11 @@ from sqlalchemy.pool import AsyncAdaptedQueuePool
 
 from app.config import settings
 
+_connect_args: dict = {}
+if "-pooler" in settings.database_url or ":6543/" in settings.database_url:
+    # Neon / Supabase PgBouncer transaction poolers do not persist prepared statements
+    _connect_args["statement_cache_size"] = 0
+
 engine = create_async_engine(
     settings.database_url,
     echo=False,
@@ -19,6 +24,7 @@ engine = create_async_engine(
     max_overflow=10,
     pool_pre_ping=True,
     pool_recycle=600,
+    connect_args=_connect_args,
 )
 
 AsyncSessionLocal = async_sessionmaker(
