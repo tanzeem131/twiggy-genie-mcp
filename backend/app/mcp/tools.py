@@ -76,6 +76,49 @@ async def search_restaurants(
 
 
 @mcp.tool()
+async def search_dishes(
+    query: Annotated[Optional[str], Field(description="Dish name or keyword (supports typos & Hinglish aliases, e.g. 'paneer biryani', 'panr', 'biryni', 'dosa').")] = None,
+    city: Annotated[Optional[str], Field(description="City to search; defaults to user's profile city.")] = None,
+    cuisine: Annotated[Optional[str], Field(description="Optional cuisine filter (e.g. Desserts, Biryani, Chinese, South Indian).")] = None,
+    restaurant_id: Annotated[Optional[str], Field(description="Optional specific restaurant ID (e.g. R001).")] = None,
+    max_price: Annotated[Optional[int], Field(description="Maximum dish price in INR.")] = None,
+    min_spice: Annotated[Optional[int], Field(description="Minimum spice level (0-5).")] = None,
+    max_spice: Annotated[Optional[int], Field(description="Maximum spice level (0-5).")] = None,
+    veg_only: Annotated[Optional[bool], Field(description="Only vegetarian dishes.")] = None,
+    jain_only: Annotated[Optional[bool], Field(description="Only Jain-friendly vegetarian dishes.")] = None,
+    exclude_allergens: Annotated[Optional[List[str]], Field(description="Additional allergens to exclude beyond user profile.")] = None,
+    max_eta_minutes: Annotated[Optional[int], Field(description="Maximum delivery ETA in minutes.")] = None,
+    sort_by: Annotated[str, Field(description="Sort order: relevance | rating | price | eta.")] = "relevance",
+    include_closed: Annotated[bool, Field(description="Defaults to false (ONLY open restaurants).")] = False,
+    limit: Annotated[int, Field(description="Maximum dishes to return (1-30).")] = 15,
+) -> dict[str, Any]:
+    """Search dishes directly across all open restaurants with typo tolerance and user diet/allergen filtering.
+
+    Use this tool FIRST when the user asks for a specific dish, dessert, spice level, price cap, or ETA cap.
+    """
+    async with AsyncSessionLocal() as db:
+        user = await _load_user(db)
+        return await catalog_svc.search_dishes(
+            db,
+            user,
+            query=query,
+            city=city,
+            cuisine=cuisine,
+            restaurant_id=restaurant_id,
+            max_price=max_price,
+            min_spice=min_spice,
+            max_spice=max_spice,
+            veg_only=veg_only,
+            jain_only=jain_only,
+            exclude_allergens=exclude_allergens,
+            max_eta_minutes=max_eta_minutes,
+            include_closed=include_closed,
+            sort_by=sort_by,
+            limit=max(1, min(limit, 30)),
+        )
+
+
+@mcp.tool()
 async def get_menu(
     restaurant_id: str,
     query: Optional[str] = None,
