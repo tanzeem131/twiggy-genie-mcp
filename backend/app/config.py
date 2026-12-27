@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     # LLM
     llm_provider: str = "gemini"  # gemini | groq | openrouter | openai
     llm_model: str = "gemini-3.5-flash-lite"
+    router_llm_model: str = ""  # optional lighter model for scope gate; defaults to llm_model
     llm_api_key: str = ""
     llm_base_url: str = ""
     input_token_cost_per_1m: float = 0.15

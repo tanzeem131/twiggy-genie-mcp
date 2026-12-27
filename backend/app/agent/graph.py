@@ -11,6 +11,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from app.agent.callbacks import RunMetrics
 from app.agent.mcp_client import call_mcp_tool, list_mcp_tools
 from app.agent.prompts import GENIE_SYSTEM_PROMPT
+from app.agent.scope_gate import REFUSAL_MESSAGE, check_scope
 from app.config import settings
 from app.models.user import User
 
@@ -89,6 +90,31 @@ async def run_genie_turn(
     """Stream structured events: tool_start, tool_end, token, done."""
     t_start = time.perf_counter()
     metrics = RunMetrics()
+
+    # Two-tier scope gate runs BEFORE touching /mcp or sending 9 tool schemas
+    scope = await check_scope(
+        user_message,
+        has_active_cart=bool(cart_summary.get("item_count")),
+        has_history=bool(history),
+    )
+    metrics.input_tokens += scope.input_tokens
+    metrics.output_tokens += scope.output_tokens
+    if not scope.in_scope:
+        metrics.latency_ms = int((time.perf_counter() - t_start) * 1000)
+        yield {"event": "token", "data": {"text": REFUSAL_MESSAGE}}
+        yield {
+            "event": "done",
+            "data": {
+                "content": REFUSAL_MESSAGE,
+                "tool_calls": [],
+                "scope_tier": scope.tier,
+                "latency_ms": metrics.latency_ms,
+                "input_tokens": metrics.input_tokens,
+                "output_tokens": metrics.output_tokens,
+                "cost_usd": metrics.cost_usd,
+            },
+        }
+        return
 
     # Discover tools dynamically from /mcp using the user's Bearer JWT
     mcp_tool_defs = await list_mcp_tools(user_token)

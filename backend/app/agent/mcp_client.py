@@ -41,7 +41,7 @@ async def call_mcp_tool(user_token: str, tool_name: str, arguments: dict[str, An
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 result = await session.call_tool(tool_name, arguments)
-                is_err = bool(getattr(result, "is_error", False) or getattr(result, "isError", False))
+                is_err = bool(getattr(result, "is_error", False))
                 structured = getattr(result, "structured_content", None)
                 if structured is None:
                     structured = getattr(result, "structuredContent", None)

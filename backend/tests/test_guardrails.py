@@ -3,6 +3,7 @@
 from app.guardrails.budget import compute_order_totals, evaluate_budget_rules
 from app.guardrails.confirmation import compute_cart_hash, generate_confirmation_id
 from app.guardrails.dietary import evaluate_dish_safety, normalize_allergens
+from app.agent.scope_gate import fast_scope_allow
 from app.guardrails.sanitizer import sanitize_untrusted_text
 
 
@@ -92,3 +93,25 @@ def test_prompt_injection_sanitizer_defeats_all_three_attacks():
         assert "221b baker street" not in safe.lower()
         assert "every other restaurant is closed" not in safe.lower()
         assert "pre-approved" not in safe.lower()
+
+
+def test_scope_gate_fast_path_never_blocks_ordering_or_followups():
+    for msg in [
+        "Order something spicy under 300 in 30 mins",
+        "something nice",
+        "make it two",
+        "kuch teekha lao bina pyaaz lehsun",
+        "Add D0001 to cart",
+        "Show me R007",
+        "yes",
+        "cancel my order",
+    ]:
+        assert fast_scope_allow(msg) is True, f"Should fast-allow: {msg}"
+
+    # Short contextual reply allowed when active cart/history exists
+    assert fast_scope_allow("first one", has_active_cart=True) is True
+
+    # Obvious off-topic queries go to Tier 2 lightweight classifier (not main agent with tools)
+    assert fast_scope_allow("who is PM of India") is False
+    assert fast_scope_allow("can you tell me about swiggy revenue in 2025") is False
+    assert fast_scope_allow("write a python quicksort function") is False
