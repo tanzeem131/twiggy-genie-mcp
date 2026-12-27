@@ -60,6 +60,7 @@ async def run_genie_turn(
     history: list[dict[str, str]],
     user_message: str,
     cart_summary: dict[str, Any],
+    usual_orders: list[dict[str, Any]] | None = None,
     max_steps: int = 10,
 ) -> AsyncIterator[dict[str, Any]]:
     """Stream structured events: tool_start, tool_end, token, done."""
@@ -96,6 +97,11 @@ async def run_genie_turn(
     tool_schemas = [_to_openai_tool_schema(td) for td in mcp_tool_defs]
     llm = _build_llm().bind_tools(tool_schemas)
 
+    usual_summary = (
+        json.dumps(usual_orders, ensure_ascii=False)
+        if usual_orders
+        else "none yet"
+    )
     system_text = GENIE_SYSTEM_PROMPT.format(
         full_name=user.full_name or user.email,
         city=user.city,
@@ -104,6 +110,7 @@ async def run_genie_turn(
         allergens=", ".join(user.allergens) if user.allergens else "none",
         default_budget=user.default_budget,
         cart_summary=json.dumps(cart_summary, ensure_ascii=False),
+        usual_summary=usual_summary,
     )
 
     messages: list[BaseMessage] = [SystemMessage(content=system_text)]

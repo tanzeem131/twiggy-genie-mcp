@@ -207,5 +207,4 @@ Prompts alone are probabilistic — a prompt injection or direct `/mcp` call can
 - Remove/lock down `preview_order(delivery_address=...)` override at the MCP boundary (always bind strictly to authenticated user profile).
 - Add typed Pydantic output schemas on all 10 FastMCP tools (beyond current input schemas + structured dict envelopes).
 - Reuse a single MCP Streamable HTTP session per chat turn to reduce per-call latency.
-- Wire `services/memory.py` (`GET /api/profile/usual`) into the Genie prompt for `"your usual?"` preference recall.
 - Swap in-memory SSE queues for Redis Pub/Sub when running multiple backend replicas.

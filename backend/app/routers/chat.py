@@ -18,6 +18,7 @@ from app.models.audit import ChatMessage, ChatSession
 from app.models.user import User
 from app.schemas.commerce import ChatRequest
 from app.services import cart as cart_svc
+from app.services.memory import get_user_usual
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -77,6 +78,7 @@ async def chat_stream(
     await db.commit()
 
     cart_summary = await cart_svc.view_cart(db, user)
+    usual_orders = await get_user_usual(db, user.id, limit=3)
 
     async def event_gen():
         yield {"event": "session", "data": json.dumps({"session_id": session.id})}
@@ -86,6 +88,7 @@ async def chat_stream(
             history=history,
             user_message=body.message,
             cart_summary=cart_summary,
+            usual_orders=usual_orders,
         ):
             if evt["event"] == "done":
                 d = evt["data"]

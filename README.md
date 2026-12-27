@@ -95,8 +95,8 @@ The runner executes both **deterministic DeepEval `BaseMetric`s** (diet/allergen
 | **M5 Hard Guardrails** | Done | Independent diet + allergen gates, `> ₹2,000` double-confirm gate, closed-restaurant block, 3-layer injection defense, `guardrail_events` audit log |
 | **M6 Evals (DeepEval)** | Done | 7 deterministic `BaseMetric`s + `ToolCorrectnessMetric`, `ArgumentCorrectnessMetric`, `TaskCompletionMetric`, 2 `GEval` rubrics + 5 extra probes (`eval_runs` DB persistence + Markdown summary) |
 | **G1 Streaming + Tool Trace** | Done | True token-by-token streaming via `llm.astream()` + collapsible MCP trace separating `blocked` vs `error` |
-| **G2 Preference Memory** | Partial | `services/memory.py` + `GET /api/profile/usual` implemented; not yet injected into Genie prompt |
-| **G3 Live Order Tracking** | Done | Real-time SSE updates (`/api/orders/{id}/stream`) driving the live order stepper |
+| **G2 Preference Memory** | Done | `services/memory.py` + `GET /api/profile/usual` injected into Genie's dynamic prompt tail (`"Order my usual"`) |
+| **G3 Live Order Tracking** | Done | Real-time SSE updates (`/api/orders/{id}/stream`) pushed into **both** the chat thread and the live order stepper |
 | **Bonus (Hinglish / Voice / Group)** | Partial | Hinglish aliases in `canonical.py`, `dietary.py`, and `scope_gate.py`; Voice / Group / Weather not implemented |
 
 ### Baseline Eval Snapshot (`gemini-3.5-flash-lite`, `genie-v1.0`, 45 cases)

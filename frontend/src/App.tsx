@@ -42,10 +42,19 @@ import type {
 
 const QUICK_PROMPTS = [
   "Order something spicy under ₹300 that arrives in 30 mins",
-  "Suggest a light, high-rated meal within my budget",
+  "Order my usual",
   "Show me top open restaurants near me",
   "Check my cart and preview order",
 ];
+
+const STATUS_CHAT_COPY: Record<string, string> = {
+  PLACED: "Order received by the restaurant.",
+  ACCEPTED: "Restaurant accepted your order!",
+  PREPARING: "Kitchen is preparing your food now.",
+  OUT_FOR_DELIVERY: "Delivery partner is on the way!",
+  DELIVERED: "Delivered — enjoy your meal!",
+  CANCELLED: "Order has been cancelled.",
+};
 
 const DIET_BADGE: Record<string, { label: string; cls: string }> = {
   veg: { label: "Veg", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
@@ -88,26 +97,38 @@ export default function App() {
 
     streamOrderEvents(
       orderId,
-      (_evtName, data) => {
+      (evtName, data) => {
         if (typeof data.status === "string") {
           setActiveOrder(data as unknown as OrderDetail);
-        } else if (typeof data.to_status === "string") {
+        } else if (evtName === "status" && typeof data.to_status === "string") {
+          const nextStatus = String(data.to_status);
           setActiveOrder((prev) =>
             prev && prev.order_id === orderId
               ? {
                   ...prev,
-                  status: String(data.to_status),
+                  status: nextStatus,
                   timeline: [
                     ...prev.timeline,
                     {
                       from_status: (data.from_status as string) || null,
-                      to_status: String(data.to_status),
+                      to_status: nextStatus,
                       note: data.note as string | undefined,
                     },
                   ],
                 }
               : prev
           );
+          const statusMsgId = `live-order-${orderId}`;
+          const statusLine = `**Live Update · Order ${orderId}:** **${nextStatus.replace(/_/g, " ")}** — ${
+            STATUS_CHAT_COPY[nextStatus] || "Status updated."
+          }`;
+          setMessages((prev) => {
+            const exists = prev.some((m) => m.id === statusMsgId);
+            if (exists) {
+              return prev.map((m) => (m.id === statusMsgId ? { ...m, content: statusLine } : m));
+            }
+            return [...prev, { id: statusMsgId, role: "assistant", content: statusLine }];
+          });
         }
       },
       ac.signal
