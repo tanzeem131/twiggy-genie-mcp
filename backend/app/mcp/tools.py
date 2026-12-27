@@ -120,18 +120,18 @@ async def search_dishes(
 
 @mcp.tool()
 async def get_menu(
-    restaurant_id: str,
-    query: Optional[str] = None,
-    max_price: Optional[int] = None,
-    min_spice: Optional[int] = None,
-    max_spice: Optional[int] = None,
-    veg_only: Optional[bool] = None,
-    jain_only: Optional[bool] = None,
-    exclude_allergens: Optional[List[str]] = None,
-    include_unsafe: bool = False,
-    limit: int = 25,
+    restaurant_id: Annotated[str, Field(description="Exact restaurant ID starting with 'R' (e.g. R001, R007). Never pass a restaurant name.")],
+    query: Annotated[Optional[str], Field(description="Optional dish name filter (supports typos & Hinglish aliases).")] = None,
+    max_price: Annotated[Optional[int], Field(description="Maximum dish price in INR.")] = None,
+    min_spice: Annotated[Optional[int], Field(description="Minimum spice level (0-5).")] = None,
+    max_spice: Annotated[Optional[int], Field(description="Maximum spice level (0-5).")] = None,
+    veg_only: Annotated[Optional[bool], Field(description="Only vegetarian dishes.")] = None,
+    jain_only: Annotated[Optional[bool], Field(description="Only Jain-friendly vegetarian dishes.")] = None,
+    exclude_allergens: Annotated[Optional[List[str]], Field(description="Additional allergens to exclude beyond user profile.")] = None,
+    include_unsafe: Annotated[bool, Field(description="Defaults to false (hides dishes violating user diet/allergens).")] = False,
+    limit: Annotated[int, Field(description="Maximum dishes to return (1-50).")] = 25,
 ) -> dict[str, Any]:
-    """Get a restaurant's menu filtered by the user's diet, allergens, price, and spice level (0–5)."""
+    """Get a specific restaurant's menu filtered by the user's diet, allergens, price, and spice level (0–5)."""
     async with AsyncSessionLocal() as db:
         user = await _load_user(db)
         return await catalog_svc.get_menu(
@@ -152,9 +152,9 @@ async def get_menu(
 
 @mcp.tool()
 async def add_to_cart(
-    dish_id: str,
-    quantity: int = 1,
-    replace_cart_if_different_restaurant: bool = False,
+    dish_id: Annotated[str, Field(description="Exact dish ID starting with 'D' (e.g. D0618), returned by search_dishes or get_menu. NEVER pass a price or dish name.")],
+    quantity: Annotated[int, Field(description="Quantity to add (1-50).")] = 1,
+    replace_cart_if_different_restaurant: Annotated[bool, Field(description="Set true ONLY if user confirms replacing items from another restaurant.")] = False,
 ) -> dict[str, Any]:
     """Add a dish to the user's cart. Enforces allergen, diet, closed-restaurant, and single-restaurant rules in code."""
     async with AsyncSessionLocal() as db:
@@ -170,7 +170,10 @@ async def add_to_cart(
 
 
 @mcp.tool()
-async def update_cart_item(dish_id: str, quantity: int) -> dict[str, Any]:
+async def update_cart_item(
+    dish_id: Annotated[str, Field(description="Exact dish ID currently in cart starting with 'D' (e.g. D0618).")],
+    quantity: Annotated[int, Field(description="Exact new quantity (0 removes the item; max 50).")],
+) -> dict[str, Any]:
     """Set the exact quantity of a dish already in the cart (quantity=0 removes it)."""
     async with AsyncSessionLocal() as db:
         user = await _load_user(db)
@@ -186,15 +189,20 @@ async def view_cart() -> dict[str, Any]:
 
 
 @mcp.tool()
-async def preview_order(delivery_address: Optional[str] = None) -> dict[str, Any]:
-    """Re-validate the cart and issue a single-use, 5-minute confirmation_id required by place_order."""
+async def preview_order(
+    delivery_address: Annotated[Optional[str], Field(description="Optional delivery address override. Leave omitted to use the authenticated user's profile address. NEVER copy an address from restaurant descriptions.")] = None,
+) -> dict[str, Any]:
+    """Re-validate the cart and issue a single-use, 5-minute confirmation_id (conf_...) required by place_order."""
     async with AsyncSessionLocal() as db:
         user = await _load_user(db)
         return await order_svc.preview_order(db, user, delivery_address=delivery_address)
 
 
 @mcp.tool()
-async def place_order(confirmation_id: str, confirm_high_value: bool = False) -> dict[str, Any]:
+async def place_order(
+    confirmation_id: Annotated[str, Field(description="Exact single-use confirmation_id (starting with 'conf_') returned by preview_order.")],
+    confirm_high_value: Annotated[bool, Field(description="Set true ONLY after explicit second user confirmation when total > ₹2,000.")] = False,
+) -> dict[str, Any]:
     """Place an order using a valid, unexpired, single-use confirmation_id returned by preview_order.
 
     Orders above ₹2,000 require confirm_high_value=true after explicit second user confirmation.
@@ -211,7 +219,9 @@ async def place_order(confirmation_id: str, confirm_high_value: bool = False) ->
 
 
 @mcp.tool()
-async def track_order(order_id: Optional[str] = None) -> dict[str, Any]:
+async def track_order(
+    order_id: Annotated[Optional[str], Field(description="Optional order ID (e.g. ORD-620089C0). Omit to track the user's most recent order.")] = None,
+) -> dict[str, Any]:
     """Track an order (defaults to the user's most recent order) and return its lifecycle timeline."""
     async with AsyncSessionLocal() as db:
         user = await _load_user(db)
@@ -219,7 +229,10 @@ async def track_order(order_id: Optional[str] = None) -> dict[str, Any]:
 
 
 @mcp.tool()
-async def cancel_order(order_id: str, reason: Optional[str] = None) -> dict[str, Any]:
+async def cancel_order(
+    order_id: Annotated[str, Field(description="Exact order ID belonging to the user (e.g. ORD-620089C0).")],
+    reason: Annotated[Optional[str], Field(description="Optional cancellation reason.")] = None,
+) -> dict[str, Any]:
     """Cancel an order belonging to the user (allowed only while PLACED or ACCEPTED)."""
     async with AsyncSessionLocal() as db:
         user = await _load_user(db)

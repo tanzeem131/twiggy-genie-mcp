@@ -58,7 +58,20 @@ async def chat_stream(
             .order_by(ChatMessage.created_at.asc())
         )
     ).scalars().all()
-    history = [{"role": m.role, "content": m.content} for m in history_rows]
+    history: list[dict[str, str]] = []
+    recent_start = max(0, len(history_rows) - 8)
+    for idx, m in enumerate(history_rows):
+        content = m.content
+        if m.role == "assistant" and idx >= recent_start and m.tool_calls_json:
+            refs_list = [
+                tc["refs"]
+                for tc in m.tool_calls_json
+                if isinstance(tc, dict) and tc.get("refs")
+            ]
+            if refs_list:
+                # Hidden from UI/DB; lets LLM read exact dish/restaurant/confirmation/order IDs next turn
+                content = f"{content}\n[tool_refs: {json.dumps(refs_list, ensure_ascii=False)}]"
+        history.append({"role": m.role, "content": content})
 
     db.add(ChatMessage(session_id=session.id, user_id=user.id, role="user", content=body.message))
     await db.commit()
